@@ -1,9 +1,46 @@
 # NogonTray
 
-A Windows notification area controller for Nogon. Requires Windows with .NET Framework 4.8 and Nogon configured to serve http://127.0.0.1:4433/.
+Control [Nogon](https://github.com/asciimoo/nogon) from the Windows notification area. Double-click the **N** to open search, or right-click to manage the server without keeping a terminal open.
 
-Run `./build.ps1` in PowerShell. Copy NogonTray.exe beside nogon.exe, then launch NogonTray.exe. Right-click the N icon to enable Start with Windows for your account. Double-click to open search. Green means responding, orange means starting, stopping or waiting, and red means stopped.
+![NogonTray menu showing a running server, Stop, Restart, logs, configuration and startup options](docs/tray.png)
 
-The tray uses the default Nogon configuration and runs `nogon.exe listen` from the executable directory. It adopts a running instance from that path in the current session. Stop, restart and exit request Ctrl+C for servers launched by the tray. An externally launched server or an unresponsive one requires confirmation before forced termination. Decline if a write is in progress. Exit and stop Nogon leaves the login preference unchanged.
+> **Preview** — Live Stop and Restart testing is incomplete. No production build has been approved. See [release checks](#release-checks) before publishing.
 
-Logs are kept locally in %LOCALAPPDATA%\NogonTray and rotated at 2 MB. Existing external processes retain their original output destinations. Startup uses HKCU\Software\Microsoft\Windows\CurrentVersion\Run. To uninstall, disable Start with Windows, exit, then remove NogonTray.exe.
+## Getting started
+
+1. Install Nogon separately and verify that it serves search at [127.0.0.1:4433](http://127.0.0.1:4433/). This version expects that address and your default Nogon configuration.
+2. Place a reviewed build of `NogonTray.exe` beside `nogon.exe`. Launch the tray app once. It starts the server or connects to an existing process at that path in your session.
+3. Look for the **N** in the taskbar overflow menu. Right-click and select **Start with Windows** to launch it whenever you sign in.
+
+## Using the menu
+
+| Icon | Meaning |
+| --- | --- |
+| Green | The process is running and the web interface responds. |
+| Orange | The server is starting, stopping or waiting for a response. |
+| Red | No matching process was found. |
+
+**Stop** leaves the tray app open. **Restart** stops the current process and starts another. **Exit and stop Nogon** closes both and preserves your sign-in preference.
+
+The tray requests Ctrl+C from a server it launched. If it cannot shut down gracefully, including when you started Nogon elsewhere, it asks before forcing termination. Decline if writes may be in progress.
+
+**View logs** opens `%LOCALAPPDATA%\NogonTray\tray.log`. The tray keeps one previous log and rotates at 2 MB. Servers launched elsewhere retain their original output destination. **Open configuration** opens `%LOCALAPPDATA%\nogon\config.yml`.
+
+To uninstall, disable **Start with Windows**, exit the tray and remove only `NogonTray.exe`. The login preference uses the current user's Windows Run key.
+
+## Build from source
+
+On Windows with .NET Framework 4.8, run `./build.ps1` in PowerShell from the repository root. It compiles only `NogonTray.cs`. No separate test executables are needed.
+
+## Release checks
+
+During development, Bitdefender quarantined two local test harnesses and flagged a PowerShell process. The harnesses are excluded from the repository and build. The incident remains unresolved.
+
+Before publishing, review the incident and source, scan the release artifact, and verify the following on a clean Windows installation.
+
+- Starting twice leaves one tray and one server.
+- Stop closes the listener. Start restores search. Restart replaces the server PID and restores search without force.
+- An externally launched server is handled safely. Declining force leaves it running.
+- Sign-in startup, logs, configuration and exit all work.
+
+Maintainers can run **Actions → Draft release** on main with a new version such as `v0.1.0`. The workflow builds the selected commit and attaches an unsigned executable and SHA-256 checksum to a draft. Review the results and write release notes before publishing. The workflow never publishes automatically.
