@@ -17,7 +17,6 @@ sealed class NogonTray : ApplicationContext {
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Config = Path.Combine(Local,@"nogon\config.yml");
     static readonly string Logs = Path.Combine(Local,"NogonTray");
-    static readonly string ServerFile = Path.Combine(Logs,"server.ini");
     static readonly string LogFile = Path.Combine(Logs,"tray.log");
     static readonly TrayLog Logger = new TrayLog(Logs);
     readonly NotifyIcon icon = new NotifyIcon();
@@ -143,7 +142,7 @@ sealed class NogonTray : ApplicationContext {
         ShowState(halt ? "Nogon - Stopping" : "Nogon - Starting",orange);
         try {
             using(var p=Find()) {
-                var next = run ? ServerSettings.Read(ServerFile) : server;
+                var next = run ? ServerSettings.Read(Logger.Settings) : server;
                 if(halt && p!=null && !await Task.Run(()=>Shutdown(p))) return;
                 server = next;
                 if(run && (p==null || halt)) {
@@ -165,9 +164,8 @@ sealed class NogonTray : ApplicationContext {
         restart=Item("Restart",()=>Change(true,true));
         menu.Items.Add(new ToolStripSeparator());
         Item("View logs",()=>Open(LogFile));
-        Item("Server settings",()=>Process.Start("notepad.exe","\""+ServerFile+"\""));
-        Item("Log settings",()=>Process.Start("notepad.exe","\""+Logger.Settings+"\""));
-        Item("Open configuration",()=>Process.Start("notepad.exe","\""+Config+"\""));
+        Item("Nogon configuration",()=>Process.Start("notepad.exe","\""+Config+"\""));
+        Item("NogonTray configuration",()=>Process.Start("notepad.exe","\""+Logger.Settings+"\""));
         login=Item("Start with Windows",ToggleLogin);
         login.Checked=Registry.GetValue(@"HKEY_CURRENT_USER\"+RunKey,"NogonTray",null)!=null;
         menu.Items.Add(new ToolStripSeparator());

@@ -24,13 +24,13 @@ Control [Nogon](https://github.com/asciimoo/nogon) from the Windows notification
 
 The tray requests Ctrl+C from a server it launched. If it cannot shut down gracefully, including when you started Nogon elsewhere, it asks before forcing termination. Decline if writes may be in progress.
 
-**View logs** opens `%LOCALAPPDATA%\NogonTray\tray.log`. The tray keeps one previous log in `tray.log.old`. Servers launched elsewhere retain their original output destination. **Open configuration** opens `%LOCALAPPDATA%\nogon\config.yml`.
+**View logs** opens `%LOCALAPPDATA%\NogonTray\tray.log`. The tray keeps one previous log in `tray.log.old`. Servers launched elsewhere retain their original output destination. **Nogon configuration** opens `%LOCALAPPDATA%\nogon\config.yml`.
 
 To uninstall, disable **Start with Windows**, exit the tray and remove only `NogonTray.exe`. The login preference uses the current user's Windows Run key.
 
 ## Server settings (pending review)
 
-Choose **Server settings** to edit `%LOCALAPPDATA%\NogonTray\server.ini`. Save the file and choose **Restart**. The tray validates the settings before stopping the running server.
+Choose **NogonTray configuration** to edit `%LOCALAPPDATA%\NogonTray\NogonTray.ini`. This single file holds both the server and log settings shown below. Save address changes and choose **Restart**. The tray validates the settings before stopping the running server.
 
 ```ini
 IP=127.0.0.1
@@ -43,7 +43,7 @@ This overrides the address only for tray launches. Match the settings to your ex
 
 ## Log settings (pending review)
 
-Open **Log settings** to edit `%LOCALAPPDATA%\NogonTray\logging.ini`. The next log entry picks up saved changes.
+Open **NogonTray configuration** to edit `%LOCALAPPDATA%\NogonTray\NogonTray.ini`. The next log entry picks up saved changes.
 
 ```ini
 MaxSizeKB=2000

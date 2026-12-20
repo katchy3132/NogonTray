@@ -6,9 +6,6 @@ public sealed class TrayLog {
     readonly string folder, path;
     public readonly string Settings;
     readonly object gate = new object();
-    const string Defaults = "# Rotate before the next entry when either limit is reached.\r\n" +
-        "# Use whole numbers. 0 disables that limit. Keep at least one enabled.\r\n" +
-        "# 2000 KB = 2 MB. 1440 minutes = 24 hours.\r\nMaxSizeKB=2000\r\nMaxAgeMinutes=0\r\n";
     DateTime loaded;
     long maxBytes = 2000000;
     int maxMinutes;
@@ -16,10 +13,10 @@ public sealed class TrayLog {
     public TrayLog(string directory) {
         folder = directory;
         path = Path.Combine(folder,"tray.log");
-        Settings = Path.Combine(folder,"logging.ini");
+        Settings = Path.Combine(folder,"NogonTray.ini");
     }
     void Reload() {
-        if(!File.Exists(Settings)) File.WriteAllText(Settings,Defaults);
+        if(!File.Exists(Settings)) File.WriteAllText(Settings,ServerSettings.Defaults);
         DateTime changed = File.GetLastWriteTimeUtc(Settings);
         if(changed == loaded) return;
         int kb = 2000, minutes = 0;
@@ -27,9 +24,11 @@ public sealed class TrayLog {
             string line = raw.Trim();
             if(line.Length==0 || line.StartsWith("#")) continue;
             string[] pair = line.Split('=');
+            string key = pair[0].Trim().ToLowerInvariant();
+            if(key=="ip" || key=="port") continue;
             int value;
             if(pair.Length!=2 || !Int32.TryParse(pair[1],out value) || value<0) return;
-            switch(pair[0].Trim().ToLowerInvariant()) {
+            switch(key) {
                 case "maxsizekb": kb=value; break;
                 case "maxageminutes": minutes=value; break;
                 default: return;

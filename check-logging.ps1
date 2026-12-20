@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-Add-Type -Path (Join-Path $PSScriptRoot TrayLog.cs)
+Add-Type -Path @("$PSScriptRoot/ServerSettings.cs","$PSScriptRoot/TrayLog.cs")
 $folder = Join-Path $PSScriptRoot ('bin/logcheck-' + [guid]::NewGuid())
 $log = [TrayLog]::new($folder)
 $file = Join-Path $folder tray.log
@@ -7,9 +7,10 @@ $log.Write('first')
 if (!(Test-Path $log.Settings) -or (Test-Path "$file.old")) { throw 'Defaults' }
 function Set-TestLimits([int]$kb,[int]$minutes) {
     Start-Sleep -Milliseconds 40
-    Set-Content -LiteralPath $log.Settings -Value "MaxSizeKB=$kb`nMaxAgeMinutes=$minutes"
+    Set-Content -LiteralPath $log.Settings -Value "IP=127.0.0.1`nPort=8877`nMaxSizeKB=$kb`nMaxAgeMinutes=$minutes"
 }
 Set-TestLimits 1 0
+if ([ServerSettings]::Read($log.Settings).Address -ne '127.0.0.1:8877') { throw 'Combined settings' }
 $log.Write('x' * 960)
 if ((Get-Content "$file.old" -Raw) -notmatch 'first') { throw 'Size rotation' }
 Set-TestLimits 0 5
