@@ -1,0 +1,26 @@
+$ErrorActionPreference = 'Stop'
+Add-Type -Path (Join-Path $PSScriptRoot TrayLog.cs)
+$folder = Join-Path $PSScriptRoot ('bin/logcheck-' + [guid]::NewGuid())
+$log = [TrayLog]::new($folder)
+$file = Join-Path $folder tray.log
+$log.Write('first')
+if (!(Test-Path $log.Settings) -or (Test-Path "$file.old")) { throw 'Defaults' }
+function Set-TestLimits([int]$kb,[int]$minutes) {
+    Start-Sleep -Milliseconds 40
+    Set-Content -LiteralPath $log.Settings -Value "MaxSizeKB=$kb`nMaxAgeMinutes=$minutes"
+}
+Set-TestLimits 1 0
+$log.Write('x' * 960)
+if ((Get-Content "$file.old" -Raw) -notmatch 'first') { throw 'Size rotation' }
+Set-TestLimits 0 5
+$log.Write('second')
+if ((Get-Content $file -Raw) -notmatch 'xxx') { throw 'Size disable' }
+[IO.File]::SetCreationTimeUtc($file,[datetime]::UtcNow.AddMinutes(-6))
+$log.Write('third')
+$log.Write('fourth')
+if ((Get-Content "$file.old" -Raw) -notmatch 'second' -or (Get-Content $file -Raw) -notmatch 'third') { throw 'Age rotation' }
+Set-TestLimits 0 0
+[IO.File]::SetCreationTimeUtc($file,[datetime]::UtcNow.AddMinutes(-6))
+$log.Write('fifth')
+if ((Get-Content "$file.old" -Raw) -notmatch 'fourth') { throw 'Invalid limits' }
+'Log rotation checks passed'

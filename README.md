@@ -24,13 +24,24 @@ Control [Nogon](https://github.com/asciimoo/nogon) from the Windows notification
 
 The tray requests Ctrl+C from a server it launched. If it cannot shut down gracefully, including when you started Nogon elsewhere, it asks before forcing termination. Decline if writes may be in progress.
 
-**View logs** opens `%LOCALAPPDATA%\NogonTray\tray.log`. The tray keeps one previous log and rotates at 2 MB. Servers launched elsewhere retain their original output destination. **Open configuration** opens `%LOCALAPPDATA%\nogon\config.yml`.
+**View logs** opens `%LOCALAPPDATA%\NogonTray\tray.log`. The tray keeps one previous log in `tray.log.old`. Servers launched elsewhere retain their original output destination. **Open configuration** opens `%LOCALAPPDATA%\nogon\config.yml`.
 
 To uninstall, disable **Start with Windows**, exit the tray and remove only `NogonTray.exe`. The login preference uses the current user's Windows Run key.
 
+## Log settings (pending review)
+
+Open **Log settings** to edit `%LOCALAPPDATA%\NogonTray\logging.ini`. The next log entry picks up saved changes.
+
+```ini
+MaxSizeKB=2000
+MaxAgeMinutes=0
+```
+
+Use whole numbers. Zero disables a limit. Set MaxAgeMinutes to 1440 for daily rotation. The next entry starts a new file if it would exceed the size limit or if the current file has reached the age limit. A single long entry stays intact. Invalid settings or two zeroes keep the last valid limits, or the defaults at startup.
+
 ## Build from source
 
-On Windows with .NET Framework 4.8, run `./build.ps1` in PowerShell from the repository root. It compiles only `NogonTray.cs`. No separate test executables are needed.
+On Windows with .NET Framework 4.8, run `./build.ps1` in PowerShell from the repository root. It compiles `NogonTray.cs` and `TrayLog.cs`. No separate test executables are needed.
 
 ## Release checks
 

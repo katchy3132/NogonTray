@@ -18,7 +18,7 @@ sealed class NogonTray : ApplicationContext {
     static readonly string Config = Path.Combine(Local,@"nogon\config.yml");
     static readonly string Logs = Path.Combine(Local,"NogonTray");
     static readonly string LogFile = Path.Combine(Logs,"tray.log");
-    static readonly object LogLock = new object();
+    static readonly TrayLog Logger = new TrayLog(Logs);
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 3000 };
@@ -47,16 +47,7 @@ sealed class NogonTray : ApplicationContext {
             try { return (Icon)Icon.FromHandle(h).Clone(); } finally { DestroyIcon(h); }
         }
     }
-    static void Log(string message) {
-        lock(LogLock) try {
-            Directory.CreateDirectory(Logs);
-            if(File.Exists(LogFile) && new FileInfo(LogFile).Length > 2000000) {
-                File.Copy(LogFile,LogFile+".old",true);
-                File.Delete(LogFile);
-            }
-            File.AppendAllText(LogFile,DateTime.Now.ToString("s")+" "+message+Environment.NewLine);
-        } catch(IOException) {} catch(UnauthorizedAccessException) {}
-    }
+    static void Log(string message) { Logger.Write(message); }
     static Process Find() {
         foreach(var p in Process.GetProcessesByName("nogon")) {
             try {
@@ -171,6 +162,7 @@ sealed class NogonTray : ApplicationContext {
         restart=Item("Restart",()=>Change(true,true));
         menu.Items.Add(new ToolStripSeparator());
         Item("View logs",()=>Open(LogFile));
+        Item("Log settings",()=>Process.Start("notepad.exe","\""+Logger.Settings+"\""));
         Item("Open configuration",()=>Process.Start("notepad.exe","\""+Config+"\""));
         login=Item("Start with Windows",ToggleLogin);
         login.Checked=Registry.GetValue(@"HKEY_CURRENT_USER\"+RunKey,"NogonTray",null)!=null;
