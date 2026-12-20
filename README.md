@@ -8,7 +8,7 @@ Control [Nogon](https://github.com/asciimoo/nogon) from the Windows notification
 
 ## Getting started
 
-1. Install Nogon separately and verify that it serves search at [127.0.0.1:4433](http://127.0.0.1:4433/). This version expects that address and your default Nogon configuration.
+1. Install Nogon separately and verify that it serves search at [127.0.0.1:4433](http://127.0.0.1:4433/). This is the default address. See Server settings to change it.
 2. Place a reviewed build of `NogonTray.exe` beside `nogon.exe`. Launch the tray app once. It starts the server or connects to an existing process at that path in your session.
 3. Look for the **N** in the taskbar overflow menu. Right-click and select **Start with Windows** to launch it whenever you sign in.
 
@@ -28,6 +28,19 @@ The tray requests Ctrl+C from a server it launched. If it cannot shut down grace
 
 To uninstall, disable **Start with Windows**, exit the tray and remove only `NogonTray.exe`. The login preference uses the current user's Windows Run key.
 
+## Server settings (pending review)
+
+Choose **Server settings** to edit `%LOCALAPPDATA%\NogonTray\server.ini`. Save the file and choose **Restart**. The tray validates the settings before stopping the running server.
+
+```ini
+IP=127.0.0.1
+Port=4433
+```
+
+Use a local IPv4 or IPv6 address without brackets and a port from 1 to 65535. Loopback keeps the server local. The tray passes the address to Nogon with `--address` and uses it for the browser and health checks. For wildcard binds, the browser and checks use loopback. The tray never adds `--public`. Nogon may refuse a non-loopback address depending on its access settings.
+
+This overrides the address only for tray launches. Match the settings to your existing server if you launch it separately. Update any browser extensions or clients that still use the old URL.
+
 ## Log settings (pending review)
 
 Open **Log settings** to edit `%LOCALAPPDATA%\NogonTray\logging.ini`. The next log entry picks up saved changes.
@@ -41,7 +54,7 @@ Use whole numbers. Zero disables a limit. Set MaxAgeMinutes to 1440 for daily ro
 
 ## Build from source
 
-On Windows with .NET Framework 4.8, run `./build.ps1` in PowerShell from the repository root. It compiles `NogonTray.cs` and `TrayLog.cs`. No separate test executables are needed.
+On Windows with .NET Framework 4.8, run `./build.ps1` in PowerShell from the repository root. It compiles `NogonTray.cs`, `ServerSettings.cs` and `TrayLog.cs`. No separate test executables are needed.
 
 ## Release checks
 

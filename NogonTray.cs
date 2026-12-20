@@ -10,13 +10,14 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 sealed class NogonTray : ApplicationContext {
-    const string Url = "http://127.0.0.1:4433/";
+    ServerSettings server = new ServerSettings(ServerSettings.Defaults.Split('\n'));
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     static readonly string Home = AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Exe = Path.Combine(Home,"nogon.exe");
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Config = Path.Combine(Local,@"nogon\config.yml");
     static readonly string Logs = Path.Combine(Local,"NogonTray");
+    static readonly string ServerFile = Path.Combine(Logs,"server.ini");
     static readonly string LogFile = Path.Combine(Logs,"tray.log");
     static readonly TrayLog Logger = new TrayLog(Logs);
     readonly NotifyIcon icon = new NotifyIcon();
@@ -58,9 +59,9 @@ sealed class NogonTray : ApplicationContext {
         }
         return null;
     }
-    static bool Ready() {
+    bool Ready() {
         try {
-            var req = (HttpWebRequest)WebRequest.Create(Url);
+            var req = (HttpWebRequest)WebRequest.Create(server.Url);
             req.Proxy = null;
             req.Timeout = 1500;
             req.AllowAutoRedirect = false;
@@ -104,7 +105,7 @@ sealed class NogonTray : ApplicationContext {
     void Launch() {
         if(!File.Exists(Exe)) throw new FileNotFoundException("Place NogonTray.exe beside nogon.exe.");
         if(owned!=null) owned.Dispose();
-        owned = new Process { StartInfo = new ProcessStartInfo(Exe,"listen") {
+        owned = new Process { StartInfo = new ProcessStartInfo(Exe,"listen --address "+server.Address) {
             WorkingDirectory=Home, UseShellExecute=false, CreateNoWindow=true,
             RedirectStandardOutput=true, RedirectStandardError=true
         }};
@@ -142,9 +143,11 @@ sealed class NogonTray : ApplicationContext {
         ShowState(halt ? "Nogon - Stopping" : "Nogon - Starting",orange);
         try {
             using(var p=Find()) {
+                var next = run ? ServerSettings.Read(ServerFile) : server;
                 if(halt && p!=null && !await Task.Run(()=>Shutdown(p))) return;
+                server = next;
                 if(run && (p==null || halt)) {
-                    if(await Task.Run((Func<bool>)Ready)) throw new Exception("Port 4433 is already in use.");
+                    if(await Task.Run((Func<bool>)Ready)) throw new Exception(server.Address+" is already in use.");
                     using(var other=Find()) if(other==null) Launch();
                 }
             }
@@ -156,12 +159,13 @@ sealed class NogonTray : ApplicationContext {
         status=Item("Nogon",()=>{});
         status.Enabled=false;
         menu.Items.Add(new ToolStripSeparator());
-        Item("Open Nogon",()=>Open(Url));
+        Item("Open Nogon",()=>Open(server.Url));
         start=Item("Start",()=>Change(false,true));
         stop=Item("Stop",()=>Change(true,false));
         restart=Item("Restart",()=>Change(true,true));
         menu.Items.Add(new ToolStripSeparator());
         Item("View logs",()=>Open(LogFile));
+        Item("Server settings",()=>Process.Start("notepad.exe","\""+ServerFile+"\""));
         Item("Log settings",()=>Process.Start("notepad.exe","\""+Logger.Settings+"\""));
         Item("Open configuration",()=>Process.Start("notepad.exe","\""+Config+"\""));
         login=Item("Start with Windows",ToggleLogin);
@@ -169,7 +173,7 @@ sealed class NogonTray : ApplicationContext {
         menu.Items.Add(new ToolStripSeparator());
         Item("Exit and stop Nogon",()=>Change(true,false,true));
         icon.ContextMenuStrip=menu;
-        icon.DoubleClick+=delegate { try { Open(Url); } catch(Exception e) { Error(e); } };
+        icon.DoubleClick+=delegate { try { Open(server.Url); } catch(Exception e) { Error(e); } };
         icon.Icon=orange;
         icon.Visible=true;
         timer.Tick+=delegate { Check(); };
