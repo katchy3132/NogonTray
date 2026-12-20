@@ -44,3 +44,9 @@ Before publishing, review the incident and source, scan the release artifact, an
 - Sign-in startup, logs, configuration and exit all work.
 
 Maintainers can run **Actions → Draft release** on main with a new version such as `v0.1.0`. The workflow builds the selected commit and attaches an unsigned executable and SHA-256 checksum to a draft. Review the results and write release notes before publishing. The workflow never publishes automatically.
+
+## Background operation
+
+The tray starts Nogon without a visible console and captures its output in the tray log. Windows may still show a console host process in Task Manager. If you start Nogon separately, the tray leaves that terminal unchanged.
+
+For maintenance, run `NogonTray.exe --stop-server` beside Nogon. This requests Ctrl+C only if the server has a private console. It leaves the tray open, never forces termination, and returns exit code 1 if a clean stop cannot be confirmed.

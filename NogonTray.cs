@@ -31,6 +31,7 @@ sealed class NogonTray : ApplicationContext {
     [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
     [DllImport("kernel32.dll")] static extern bool AttachConsole(uint pid);
     [DllImport("kernel32.dll")] static extern bool FreeConsole();
+    [DllImport("kernel32.dll")] static extern uint GetConsoleProcessList([Out] uint[] ids,uint size);
     [DllImport("kernel32.dll")] static extern bool SetConsoleCtrlHandler(IntPtr handler, bool ignore);
     [DllImport("kernel32.dll")] static extern bool GenerateConsoleCtrlEvent(uint signal,uint group);
 
@@ -113,7 +114,7 @@ sealed class NogonTray : ApplicationContext {
         if(!File.Exists(Exe)) throw new FileNotFoundException("Place NogonTray.exe beside nogon.exe.");
         if(owned!=null) owned.Dispose();
         owned = new Process { StartInfo = new ProcessStartInfo(Exe,"listen") {
-            WorkingDirectory=Home, UseShellExecute=false, WindowStyle=ProcessWindowStyle.Hidden,
+            WorkingDirectory=Home, UseShellExecute=false, CreateNoWindow=true,
             RedirectStandardOutput=true, RedirectStandardError=true
         }};
         DataReceivedEventHandler output = (s,e)=> { if(e.Data!=null) Log(e.Data); };
@@ -124,14 +125,18 @@ sealed class NogonTray : ApplicationContext {
         owned.BeginErrorReadLine();
         Log("Started server PID "+owned.Id);
     }
+    static bool RequestStop(Process p) {
+        if(!AttachConsole((uint)p.Id)) return false;
+        try {
+            // Ctrl+C broadcasts to the entire console. Never signal a shared terminal.
+            uint[] ids = new uint[2];
+            if(GetConsoleProcessList(ids,2)!=2 || Array.IndexOf(ids,(uint)p.Id)<0 ||
+               !SetConsoleCtrlHandler(IntPtr.Zero,true) || !GenerateConsoleCtrlEvent(0,0)) return false;
+            return p.WaitForExit(10000);
+        } finally { FreeConsole(); }
+    }
     bool Shutdown(Process p) {
-        // Signal only the private console created for our own server.
-        if(owned!=null && !owned.HasExited && owned.Id==p.Id && AttachConsole((uint)p.Id)) {
-            try {
-                if(SetConsoleCtrlHandler(IntPtr.Zero,true)) GenerateConsoleCtrlEvent(0,0);
-            } finally { FreeConsole(); }
-            if(p.WaitForExit(8000)) return true;
-        }
+        if(owned!=null && !owned.HasExited && owned.Id==p.Id && RequestStop(p)) return true;
         if(p.HasExited) return true;
         if(MessageBox.Show("Could not stop Nogon gracefully. Force stop it? Active writes may be interrupted.",
             "Nogon Tray",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return false;
@@ -194,7 +199,11 @@ sealed class NogonTray : ApplicationContext {
         green.Dispose(); red.Dispose(); orange.Dispose();
         base.ExitThreadCore();
     }
-    [STAThread] static void Main() {
+    [STAThread] static void Main(string[] args) {
+        if(args.Length==1 && args[0]=="--stop-server") {
+            using(var p=Find()) Environment.ExitCode = p==null || RequestStop(p) ? 0 : 1;
+            return;
+        }
         bool first;
         using(var mutex=new Mutex(true,@"Local\NogonTray.Single",out first)) {
             if(!first) return;
