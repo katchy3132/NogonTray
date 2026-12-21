@@ -1,9 +1,8 @@
 $ErrorActionPreference = 'Stop'
 Add-Type -Path @("$PSScriptRoot/ServerSettings.cs","$PSScriptRoot/TrayLog.cs")
 $folder = Join-Path $PSScriptRoot ('bin/logcheck-' + [guid]::NewGuid())
-$configDir = New-Item -ItemType Directory -Path (Join-Path $folder 'Nogon') -Force
-$log = [TrayLog]::new($folder,$configDir.FullName)
-if ($log.Settings -ne (Join-Path $configDir.FullName 'NogonTray.ini')) { throw 'Settings location' }
+$log = [TrayLog]::new($folder)
+if ($log.Settings -ne (Join-Path $folder 'NogonTray.ini')) { throw 'Settings location' }
 $file = Join-Path $folder tray.log
 $log.Write('first')
 if (!(Test-Path $log.Settings) -or (Test-Path "$file.old")) { throw 'Defaults' }
