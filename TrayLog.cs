@@ -8,7 +8,7 @@ public sealed class TrayLog {
     readonly object gate = new object();
     DateTime loaded;
     long maxBytes = 2000000;
-    int maxMinutes;
+    long maxMinutes;
 
     public TrayLog(string directory) {
         folder = directory;
@@ -19,7 +19,7 @@ public sealed class TrayLog {
         if(!File.Exists(Settings)) File.WriteAllText(Settings,ServerSettings.Defaults);
         DateTime changed = File.GetLastWriteTimeUtc(Settings);
         if(changed == loaded) return;
-        int kb = 2000, minutes = 0;
+        long kb = 2000, minutes = 0;
         foreach(string raw in File.ReadAllLines(Settings)) {
             string line = raw.Trim();
             if(line.Length==0 || line.StartsWith("#")) continue;
@@ -29,6 +29,9 @@ public sealed class TrayLog {
             int value;
             if(pair.Length!=2 || !Int32.TryParse(pair[1],out value) || value<0) return;
             switch(key) {
+                case "maxsizemb": kb=value*1000L; break;
+                case "maxagehours": minutes=value*60L; break;
+                // Retain compatibility with settings from older installations.
                 case "maxsizekb": kb=value; break;
                 case "maxageminutes": minutes=value; break;
                 default: return;

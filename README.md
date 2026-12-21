@@ -46,11 +46,11 @@ This overrides the address only for tray launches. Match the settings to your ex
 Open **NogonTray configuration** to edit `%LOCALAPPDATA%\NogonTray\NogonTray.ini`. The next log entry picks up saved changes.
 
 ```ini
-MaxSizeKB=2000
-MaxAgeMinutes=0
+MaxSizeMB=2
+MaxAgeHours=0
 ```
 
-Use whole numbers. Zero disables a limit. Set MaxAgeMinutes to 1440 for daily rotation. The next entry starts a new file if it would exceed the size limit or if the current file has reached the age limit. A single long entry stays intact. Invalid settings or two zeroes keep the last valid limits, or the defaults at startup.
+Use whole numbers. Zero disables a limit. One MB is 1,000,000 bytes. Set MaxAgeHours to 24 for daily rotation. The next entry starts a new file if it would exceed the size limit or if the current file has reached the age limit. A single long entry stays intact. Invalid settings or two zeroes keep the last valid limits, or the defaults at startup.
 
 ## Build from source
 

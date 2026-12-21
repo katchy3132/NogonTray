@@ -11,7 +11,7 @@ public sealed class ServerSettings {
         "# Keep loopback for private use. This setting does not enable --public.\r\nIP=127.0.0.1\r\nPort=4433\r\n\r\n" +
         "# Rotate before the next entry when either limit is reached.\r\n" +
         "# Use whole numbers. 0 disables that limit. Keep at least one enabled.\r\n" +
-        "# 2000 KB = 2 MB. 1440 minutes = 24 hours.\r\nMaxSizeKB=2000\r\nMaxAgeMinutes=0\r\n";
+        "# 1 MB = 1,000,000 bytes. 24 hours = 1 day.\r\nMaxSizeMB=2\r\nMaxAgeHours=0\r\n";
 
     static string Host(IPAddress ip) {
         return ip.AddressFamily==AddressFamily.InterNetworkV6 ? "["+ip+"]" : ip.ToString();
@@ -24,7 +24,7 @@ public sealed class ServerSettings {
             string[] pair=line.Split('=');
             if(pair.Length!=2) throw new FormatException("Expected IP=... or Port=... in NogonTray.ini.");
             string key=pair[0].Trim().ToLowerInvariant();
-            if(key=="maxsizekb" || key=="maxageminutes") continue;
+            if(key=="maxsizemb" || key=="maxagehours" || key=="maxsizekb" || key=="maxageminutes") continue;
             if(key=="ip" && host==null) host=pair[1].Trim();
             else if(key=="port" && number==null) number=pair[1].Trim();
             else throw new FormatException("Unknown or repeated NogonTray.ini setting: "+key);
