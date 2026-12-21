@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Globalization;
 
 public sealed class ServerSettings {
+    public readonly IPEndPoint Endpoint;
     public readonly string Address;
     public readonly string Url;
     public const string Defaults = "# Save, then choose Restart in the tray. Use an IP assigned to this PC.\r\n" +
@@ -37,6 +38,7 @@ public sealed class ServerSettings {
         int port;
         if(!Int32.TryParse(number,NumberStyles.None,CultureInfo.InvariantCulture,out port) || port<1 || port>65535)
             throw new FormatException("Set Port in NogonTray.ini to a number from 1 to 65535.");
+        Endpoint=new IPEndPoint(ip,port);
         Address=Host(ip)+":"+port;
         if(ip.Equals(IPAddress.Any)) ip=IPAddress.Loopback;
         if(ip.Equals(IPAddress.IPv6Any)) ip=IPAddress.IPv6Loopback;

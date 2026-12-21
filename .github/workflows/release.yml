@@ -13,7 +13,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Validate version and build
@@ -22,6 +22,10 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           if ($env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Use v1.2.3 format' }
+          foreach ($test in 'check-server.ps1','check-logging.ps1','check-listener.ps1') {
+            pwsh -NoProfile -File "./$test"
+            if ($LASTEXITCODE -ne 0) { throw "$test failed" }
+          }
           ./build.ps1
           $hash = (Get-FileHash NogonTray.exe -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  NogonTray.exe" | Set-Content SHA256SUMS.txt -Encoding ascii

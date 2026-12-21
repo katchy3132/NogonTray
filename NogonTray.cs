@@ -23,8 +23,9 @@ sealed class NogonTray : ApplicationContext {
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 3000 };
     readonly ToolStripMenuItem status, start, stop, restart, login;
-    readonly Icon green = Dot(Color.SeaGreen), red = Dot(Color.Firebrick), orange = Dot(Color.DarkOrange);
+    readonly Icon green = Dot(Color.LimeGreen), red = Dot(Color.Red), orange = Dot(Color.DarkOrange);
     Process owned;
+    string lastWarning;
     bool busy, checking, closing;
     int generation;
 
@@ -39,19 +40,24 @@ sealed class NogonTray : ApplicationContext {
         using(var b = new Bitmap(32,32))
         using(var g = Graphics.FromImage(b))
         using(var brush = new SolidBrush(color))
-        using(var pen = new Pen(Color.White,3)) {
+        using(var stream=typeof(NogonTray).Assembly.GetManifestResourceStream("nogon.png"))
+        using(var logo=Image.FromStream(stream)) {
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.FillEllipse(brush,1,1,30,30);
-            g.DrawLines(pen,new[]{new Point(10,23),new Point(10,9),new Point(22,23),new Point(22,9)});
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(logo,0,0,30,30);
+            g.FillEllipse(Brushes.Black,13,13,19,19);
+            g.FillEllipse(Brushes.White,14,14,17,17);
+            g.FillEllipse(brush,16,16,13,13);
             IntPtr h = b.GetHicon();
             try { return (Icon)Icon.FromHandle(h).Clone(); } finally { DestroyIcon(h); }
         }
     }
     static void Log(string message) { Logger.Write(message); }
-    static Process Find() {
+    static Process Find(ServerSettings settings) {
+        int session=Process.GetCurrentProcess().SessionId;
         foreach(var p in Process.GetProcessesByName("nogon")) {
             try {
-                if(p.SessionId == Process.GetCurrentProcess().SessionId &&
+                if(p.SessionId == session && Listener.Owns(settings.Endpoint,p.Id) &&
                    String.Equals(p.MainModule.FileName,Exe,StringComparison.OrdinalIgnoreCase)) return p;
             } catch(InvalidOperationException) {} catch(System.ComponentModel.Win32Exception) {}
             p.Dispose();
@@ -87,12 +93,16 @@ sealed class NogonTray : ApplicationContext {
     }
     async void Check() {
         if(busy || checking || closing) return;
+        string warning=Logger.Warning;
+        if(warning!=null && warning!=lastWarning)
+            icon.ShowBalloonTip(8000,"NogonTray logging",warning,ToolTipIcon.Warning);
+        lastWarning=warning;
         checking = true;
         int version = generation;
         try {
-            using(var p = Find()) {
-                bool running = p!=null;
-                bool ready = running && await Task.Run((Func<bool>)Ready);
+            using(var p = Find(server)) {
+                bool running = p!=null || (owned!=null && !owned.HasExited);
+                bool ready = p!=null && await Task.Run((Func<bool>)Ready);
                 if(closing || version!=generation) return;
                 ShowState(!running ? "Nogon - Stopped" : ready ? "Nogon - Running" : "Nogon - Waiting for server",
                     !running ? red : ready ? green : orange);
@@ -103,15 +113,20 @@ sealed class NogonTray : ApplicationContext {
     }
     void Launch() {
         if(!File.Exists(Exe)) throw new FileNotFoundException("Place NogonTray.exe beside nogon.exe.");
-        if(owned!=null) owned.Dispose();
-        owned = new Process { StartInfo = new ProcessStartInfo(Exe,"listen --address "+server.Address) {
+        if(owned!=null) {
+            if(!owned.HasExited) throw new InvalidOperationException("A server is still starting.");
+            owned.Dispose();
+            owned=null;
+        }
+        var child = new Process { StartInfo = new ProcessStartInfo(Exe,"listen --address "+server.Address) {
             WorkingDirectory=Home, UseShellExecute=false, CreateNoWindow=true,
             RedirectStandardOutput=true, RedirectStandardError=true
         }};
         DataReceivedEventHandler output = (s,e)=> { if(e.Data!=null) Log(e.Data); };
-        owned.OutputDataReceived+=output;
-        owned.ErrorDataReceived+=output;
-        owned.Start();
+        child.OutputDataReceived+=output;
+        child.ErrorDataReceived+=output;
+        child.Start();
+        owned=child;
         owned.BeginOutputReadLine();
         owned.BeginErrorReadLine();
         Log("Started server PID "+owned.Id);
@@ -127,12 +142,26 @@ sealed class NogonTray : ApplicationContext {
         } finally { FreeConsole(); }
     }
     bool Shutdown(Process p) {
-        if(owned!=null && !owned.HasExited && owned.Id==p.Id && RequestStop(p)) return true;
+        if(p.HasExited) return true;
+        if(p!=owned && !Listener.Owns(server.Endpoint,p.Id)) return false;
+        if(RequestStop(p)) return true;
         if(p.HasExited) return true;
         if(MessageBox.Show("Could not stop Nogon gracefully. Force stop it? Active writes may be interrupted.",
             "Nogon Tray",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return false;
         p.Kill();
         return p.WaitForExit(5000);
+    }
+    async Task StartChecked(ServerSettings target) {
+        server=target;
+        Launch();
+        for(int i=0;i<50;i++) {
+            await Task.Delay(200);
+            if(owned.HasExited) throw new InvalidOperationException("Nogon exited during startup. See View logs.");
+            if(Listener.Owns(target.Endpoint,owned.Id)) return;
+        }
+        if(!owned.HasExited)
+            return; // Slow index startup stays orange until the listener is ready.
+        throw new TimeoutException("Nogon did not listen on "+target.Address);
     }
     async void Change(bool halt,bool run,bool exit=false) {
         if(busy) return;
@@ -141,13 +170,25 @@ sealed class NogonTray : ApplicationContext {
         menu.Enabled=false;
         ShowState(halt ? "Nogon - Stopping" : "Nogon - Starting",orange);
         try {
-            using(var p=Find()) {
-                var next = run ? ServerSettings.Read(Logger.Settings) : server;
+            var previous=server;
+            var next=run ? ServerSettings.Read(Logger.Settings) : previous;
+            bool changing=next.Address!=previous.Address;
+            using(var external=Find(halt ? previous : next)) {
+                var p=owned!=null && !owned.HasExited ? owned : external;
+                if(run && p!=null && !halt) { server=next; return; }
+                if(run && (p==null || changing)) Listener.CheckAvailable(next.Endpoint);
                 if(halt && p!=null && !await Task.Run(()=>Shutdown(p))) return;
-                server = next;
-                if(run && (p==null || halt)) {
-                    if(await Task.Run((Func<bool>)Ready)) throw new Exception(server.Address+" is already in use.");
-                    using(var other=Find()) if(other==null) Launch();
+                if(run) {
+                    Exception startError=null;
+                    try { await StartChecked(next); }
+                    catch(Exception failure) {
+                        if(!changing || p==null || (owned!=null && !owned.HasExited)) throw;
+                        startError=failure;
+                    }
+                    if(startError!=null) {
+                        await StartChecked(previous);
+                        throw new Exception(startError.Message+" Restored "+previous.Address+". Check NogonTray.ini.");
+                    }
                 }
             }
             if(exit) { closing=true; ExitThread(); }
@@ -164,8 +205,8 @@ sealed class NogonTray : ApplicationContext {
         restart=Item("Restart",()=>Change(true,true));
         menu.Items.Add(new ToolStripSeparator());
         Item("View logs",()=>Open(LogFile));
-        Item("Nogon configuration",()=>Process.Start("notepad.exe","\""+Config+"\""));
-        Item("NogonTray configuration",()=>Process.Start("notepad.exe","\""+Logger.Settings+"\""));
+        Item("Nogon configuration",()=>Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+Config+"\""));
+        Item("NogonTray configuration",()=>Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+Logger.Settings+"\""));
         login=Item("Start with Windows",ToggleLogin);
         login.Checked=Registry.GetValue(@"HKEY_CURRENT_USER\"+RunKey,"NogonTray",null)!=null;
         menu.Items.Add(new ToolStripSeparator());
@@ -195,7 +236,10 @@ sealed class NogonTray : ApplicationContext {
     }
     [STAThread] static void Main(string[] args) {
         if(args.Length==1 && args[0]=="--stop-server") {
-            using(var p=Find()) Environment.ExitCode = p==null || RequestStop(p) ? 0 : 1;
+            try {
+                using(var p=Find(ServerSettings.Read(Logger.Settings)))
+                    Environment.ExitCode = p!=null && RequestStop(p) ? 0 : 1;
+            } catch(Exception e) { Log(e.Message); Environment.ExitCode=1; }
             return;
         }
         bool first;

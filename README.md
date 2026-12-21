@@ -1,32 +1,39 @@
 <p align="center">
-  <a href="https://github.com/asciimoo/nogon"><img src="https://raw.githubusercontent.com/asciimoo/nogon/7f02b83065336a44d02ac00b5c42debff5eba163/webui/app/static/logo.png" alt="Nogon" width="88"></a>
+  <a href="https://github.com/asciimoo/nogon"><img src="docs/nogon.png" alt="Nogon" width="88"></a>
 </p>
 <h1 align="center">NogonTray</h1>
 <p align="center">Run Nogon in the Windows notification area without keeping a terminal open.</p>
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="#settings">Settings</a> · <a href="#build-and-test">Build and test</a> · <a href="https://nogon.eu/docs">Nogon docs</a></p>
+<p align="center"><a href="#installation">Installation</a> · <a href="#settings">Settings</a> · <a href="#build-and-test">Build and test</a> · <a href="https://nogon.eu/docs">Nogon docs</a></p>
 
 <img align="right" src="docs/tray.png" width="208" alt="NogonTray menu with server controls, separate configuration files and Start with Windows enabled">
 
 NogonTray is an independent Windows companion for [Nogon](https://github.com/asciimoo/nogon), a personal search engine for your web history and files.
 
-**Double-click the N** to open search in your browser. Right-click to start, stop or restart the server, view logs, edit settings or start Nogon when you sign in.
+**Double-click the Nogon logo** to open search in your browser. Right-click to start, stop or restart the server, view logs, edit settings or start Nogon when you sign in.
 
-| Icon | Meaning |
+| Status badge | Meaning |
 | --- | --- |
-| 🟢 Green | A Nogon process is present and the web address responds. |
+| 🟢 Green | Nogon owns the configured listener and its web interface responds. |
 | 🟠 Orange | Starting, stopping or waiting for a response. |
 | 🔴 Red | No matching Nogon process was found. |
 
 <br clear="right">
 
-## Quick start
+## Installation
 
-You'll need Windows, .NET Framework 4.8 and a separate copy of [Nogon for Windows](https://github.com/asciimoo/nogon/releases). NogonTray is currently available as a source build.
+**Windows · .NET Framework 4.8 · No compiler required for release builds**
 
-1. [Build NogonTray](#build-and-test). Put `NogonTray.exe` and `nogon.exe` together in a folder other standard users cannot modify, such as `%LOCALAPPDATA%\Programs\NogonTray` under your own profile.
-2. Launch `NogonTray.exe` as your regular Windows user. It starts Nogon in the background or detects a running copy from the same folder in your session.
-3. Look for **N** in the notification area. Check the hidden icons menu if needed. Double-click to open [local search](http://127.0.0.1:4433/).
-4. To launch automatically at sign-in, right-click **N** and select **Start with Windows**.
+1. Download **NogonTray.exe** from the **Assets** section of [NogonTray releases](https://github.com/katchy3132/NogonTray/releases). GitHub's source archives contain code only. If no build is published yet, use the [build instructions](#build-and-test).
+2. Download the Windows executable from [Nogon releases](https://github.com/asciimoo/nogon/releases) and name it `nogon.exe`. If you already run Nogon, stop it before switching to the tray.
+3. Press **Win + R**, enter `%LOCALAPPDATA%\Programs`, and create a folder named `NogonTray`. Put both files there. Use a folder other standard users cannot modify.
+4. Run **NogonTray.exe** as your regular Windows user. Look for the Nogon logo in the notification area or the hidden icons menu. Double-click it to open [local search](http://127.0.0.1:4433/).
+5. To launch automatically at sign-in, right-click the logo and select **Start with Windows**.
+
+To verify a release, compare the result of `Get-FileHash .\NogonTray.exe` in PowerShell with the published `SHA256SUMS.txt`.
+
+### Updating
+
+Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new release and launch it again. Your settings and search data stay in place. If moving folders, turn **Start with Windows** off before the move and back on afterward.
 
 **Stop** leaves the tray open. **Exit and stop Nogon** closes both and keeps your sign-in preference. If you launched Nogon separately, stop it in its original terminal. Decline any force-stop prompt while indexing or writing data.
 
@@ -61,15 +68,16 @@ From the repository root on Windows, run these commands in PowerShell. The build
 .\build.ps1
 pwsh -NoProfile -File .\check-server.ps1
 pwsh -NoProfile -File .\check-logging.ps1
+pwsh -NoProfile -File .\check-listener.ps1
 ```
 
-The output is `NogonTray.exe`. The checks cover address parsing and log rotation. For a manual check, start the tray twice, confirm only one server is running, then verify that **Stop** closes the listener. Choose **Start**, then **Restart**, and verify that search responds under a new server process.
+The output is `NogonTray.exe`. The checks cover address parsing, log rotation and listener ownership. For a manual check, start the tray twice, confirm only one server is running, then verify that **Stop** closes the listener. Choose **Start**, then **Restart**, and verify that search responds under a new server process.
 
-### Maintenance
+## Maintenance
 
 - **Stop from the command line** with `.\NogonTray.exe --stop-server`. This requests Ctrl+C on a private console and leaves the tray open. Exit code 1 means a graceful stop could not be confirmed.
 - **Uninstall** by clearing **Start with Windows**, choosing **Exit and stop Nogon**, and removing `NogonTray.exe`. Your Nogon data stays in place.
-- **Prepare a release** from **Actions → Draft release** on `main`. Enter a new tag such as `v0.1.0`. The workflow builds an unsigned executable and a SHA-256 checksum. Run the checks above separately before publishing the draft.
+- **Prepare a release** from **Actions → Draft release** on `main`. Enter a new tag such as `v0.1.0`. The workflow runs the three automated checks and builds an unsigned executable and SHA-256 checksum. Complete the manual checks before publishing the draft.
 
 ## Credits
 

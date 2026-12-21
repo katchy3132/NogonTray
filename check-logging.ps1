@@ -27,4 +27,8 @@ Set-TestLimits 0 0
 [IO.File]::SetCreationTimeUtc($file,[datetime]::UtcNow.AddHours(-6))
 $log.Write('fifth')
 if ((Get-Content "$file.old" -Raw) -notmatch 'fourth') { throw 'Invalid limits' }
+if (!$log.Warning) { throw 'Missing invalid limits warning' }
+Set-TestLimits 2 24
+$log.Write('recovered')
+if ($log.Warning) { throw 'Warning did not clear' }
 'Log rotation checks passed'
