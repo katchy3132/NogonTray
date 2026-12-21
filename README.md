@@ -42,7 +42,7 @@ To verify a release, compare the result of `Get-FileHash .\NogonTray.exe` in Pow
 
 ### Updating
 
-Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new release and launch it again. If your previous version stored `NogonTray.ini` beside the executable, move it to `%LOCALAPPDATA%\NogonTray` before launching the update. If both copies exist, compare them first. Only the copy in your user profile is read. If moving folders, turn **Start with Windows** off before the move and back on afterward.
+Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new release and launch it again. Your settings stay in place.
 
 **Stop** leaves the tray open. **Exit and stop Nogon** closes both and keeps your sign-in preference. If you launched Nogon separately, stop it in its original terminal. Decline any force-stop prompt while indexing or writing data.
 
@@ -63,11 +63,9 @@ MaxSizeMB=2
 MaxAgeHours=0
 ```
 
-**Address changes** take effect when you select **Restart**. Use an IPv4 or unbracketed IPv6 address assigned to this PC and a port from 1 to 65535. Keep the loopback default for local use. The tray passes `--address` to Nogon and never adds `--public`. Update any browser extensions or clients that use the previous address.
+**Server address** · Keep `127.0.0.1` for local use. After changing the IP or port, select **Restart**.
 
-**Log changes** take effect on the next entry. Use whole numbers. Zero disables one limit. Keep at least one limit enabled. For example, set `MaxSizeMB=40` and `MaxAgeHours=24` to rotate at 40 MB or one day, whichever comes first.
-
-The tray checks the limits before writing each entry and keeps one previous file, `tray.log.old`. One MB equals 1,000,000 bytes. A single long entry stays intact. Review logs for private URLs before sharing them.
+**Log rotation** · Changes apply on the next log entry. Set `MaxSizeMB=40` and `MaxAgeHours=24` to rotate every 40 MB or 24 hours, whichever comes first. Set one limit to `0` to disable it. NogonTray keeps one backup, `tray.log.old`.
 
 ## Build and test
 
