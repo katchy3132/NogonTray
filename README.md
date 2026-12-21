@@ -46,6 +46,12 @@ Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new releas
 
 **Stop** leaves the tray open. **Exit and stop Nogon** closes both and keeps your sign-in preference. If you launched Nogon separately, stop it in its original terminal. Decline any force-stop prompt while indexing or writing data.
 
+## Server recovery
+
+If a server launched by NogonTray exits unexpectedly, the tray logs the PID, exit code and uptime. It schedules up to three retries after 5, 15 and 60 seconds. The health check runs every three seconds, so a retry may start slightly later. Five healthy minutes reset the retry count.
+
+Choose **Stop** to cancel a pending restart. Intentional stops and Windows session shutdown suppress automatic recovery. If the tray itself closes, launch it again or use **Start with Windows** at your next sign-in.
+
 ## Settings
 
 | Tray command | File | Purpose |
@@ -76,6 +82,7 @@ From the repository root on Windows, run these commands in PowerShell. The build
 pwsh -NoProfile -File .\check-server.ps1
 pwsh -NoProfile -File .\check-logging.ps1
 pwsh -NoProfile -File .\check-listener.ps1
+pwsh -NoProfile -File .\check-recovery.ps1
 ```
 
 The output is `NogonTray.exe`. The checks cover address parsing, log rotation and listener ownership. For a manual check, start the tray twice, confirm only one server is running, then verify that **Stop** closes the listener. Choose **Start**, then **Restart**, and verify that search responds under a new server process.
@@ -84,7 +91,7 @@ The output is `NogonTray.exe`. The checks cover address parsing, log rotation an
 
 - **Stop from the command line** with `.\NogonTray.exe --stop-server`. This requests Ctrl+C on a private console and leaves the tray open. Exit code 1 means a graceful stop could not be confirmed.
 - **Uninstall** by clearing **Start with Windows**, choosing **Exit and stop Nogon**, and removing `NogonTray.exe`. Your Nogon data stays in place.
-- **Prepare a release** from **Actions → Draft release** on `main`. Enter a new tag such as `v0.1.0`. The workflow runs the three automated checks and builds an unsigned executable and SHA-256 checksum. Complete the manual checks before publishing the draft.
+- **Prepare a release** from **Actions → Draft release** on `main`. Enter a new tag such as `v0.1.0`. The workflow runs the four automated checks and builds an unsigned executable and SHA-256 checksum. Complete the manual checks before publishing the draft.
 
 ## Security
 

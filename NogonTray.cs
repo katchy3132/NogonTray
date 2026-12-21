@@ -24,7 +24,82 @@ sealed class NogonTray : ApplicationContext {
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 3000 };
     readonly ToolStripMenuItem status, start, stop, restart, login;
     readonly Icon green = Dot(Color.LimeGreen), red = Dot(Color.Red), orange = Dot(Color.DarkOrange);
+    readonly Recovery recovery = new Recovery();
+    readonly SessionWindow session;
+    EventWaitHandle stopMarker;
     Process owned;
+    volatile bool ending;
+    static readonly object ConsoleGate = new object();
+
+    static string StopName(int pid) { return @"Local\NogonTray.Stop."+pid; }
+
+    // A top-level window receives the session messages even when the tray is hidden.
+    sealed class SessionWindow : NativeWindow {
+        readonly NogonTray tray;
+        public SessionWindow(NogonTray tray) {
+            this.tray=tray;
+            CreateHandle(new CreateParams { Caption="NogonTray" });
+        }
+        protected override void WndProc(ref Message message) {
+            const int QueryEndSession=0x11, EndSession=0x16, Close=0x10;
+            if(message.Msg==QueryEndSession) {
+                tray.ending=true;
+                message.Result=new IntPtr(1);
+                return;
+            }
+            if(message.Msg==EndSession || message.Msg==Close) {
+                tray.ending=message.Msg==Close || message.WParam!=IntPtr.Zero;
+                if(tray.ending) tray.EndSession();
+                message.Result=IntPtr.Zero;
+                return;
+            }
+            base.WndProc(ref message);
+        }
+    }
+
+    void EndSession() {
+        if(closing) return;
+        closing=true;
+        recovery.Cancel();
+        timer.Stop();
+        var child=owned;
+        var shutdown=Task.Run(delegate {
+            try {
+                Log("Windows requested tray shutdown");
+                if(child!=null && !child.HasExited) RequestStop(child,1800);
+                if(child!=null && child.HasExited) LogExit(child,true);
+            } catch(Exception ex) { Log(ex.Message); }
+        });
+        shutdown.Wait(2200);
+        ExitThread();
+    }
+
+    static void LogExit(Process child,bool expected) {
+        Log(String.Format("Server PID {0} exited {1}, code {2} (0x{2:X8}), uptime {3:F1}s",
+            child.Id,expected ? "on request" : "unexpectedly",child.ExitCode,
+            (child.ExitTime-child.StartTime).TotalSeconds));
+    }
+
+    void ScheduleRecovery() {
+        int delay=recovery.Schedule(DateTime.UtcNow);
+        if(delay>0) Log("Recovery attempt "+recovery.Attempts+" scheduled in "+delay+" seconds");
+        else {
+            Log("Recovery limit reached");
+            icon.ShowBalloonTip(8000,"Nogon stopped","Three retries failed. Check View logs and select Start.",ToolTipIcon.Warning);
+        }
+    }
+
+    void CollectExit(bool expected) {
+        if(owned==null || !owned.HasExited) return;
+        bool requested=expected || (stopMarker!=null && stopMarker.WaitOne(0));
+        LogExit(owned,requested);
+        owned.Dispose();
+        owned=null;
+        if(stopMarker!=null) stopMarker.Dispose();
+        stopMarker=null;
+        if(!requested && !ending && !closing) ScheduleRecovery();
+    }
+
     string lastWarning;
     bool busy, checking, closing;
     int generation;
@@ -92,7 +167,18 @@ sealed class NogonTray : ApplicationContext {
         icon.Icon = image;
     }
     async void Check() {
-        if(busy || checking || closing) return;
+        if(busy || checking || closing || ending) return;
+        CollectExit(false);
+        if(recovery.TakeDue(DateTime.UtcNow)) {
+            Change(false,true,false,true);
+            return;
+        }
+        if(recovery.Pending) {
+            ShowState("Nogon - Restart scheduled",orange);
+            start.Enabled=stop.Enabled=true;
+            restart.Enabled=false;
+            return;
+        }
         string warning=Logger.Warning;
         if(warning!=null && warning!=lastWarning)
             icon.ShowBalloonTip(8000,"NogonTray logging",warning,ToolTipIcon.Warning);
@@ -103,7 +189,8 @@ sealed class NogonTray : ApplicationContext {
             using(var p = Find(server)) {
                 bool running = p!=null || (owned!=null && !owned.HasExited);
                 bool ready = p!=null && await Task.Run((Func<bool>)Ready);
-                if(closing || version!=generation) return;
+                if(closing || ending || version!=generation) return;
+                recovery.ObserveHealth(ready,DateTime.UtcNow);
                 ShowState(!running ? "Nogon - Stopped" : ready ? "Nogon - Running" : "Nogon - Waiting for server",
                     !running ? red : ready ? green : orange);
                 start.Enabled = !running;
@@ -115,8 +202,7 @@ sealed class NogonTray : ApplicationContext {
         if(!File.Exists(Exe)) throw new FileNotFoundException("Place NogonTray.exe beside nogon.exe.");
         if(owned!=null) {
             if(!owned.HasExited) throw new InvalidOperationException("A server is still starting.");
-            owned.Dispose();
-            owned=null;
+            CollectExit(true);
         }
         var child = new Process { StartInfo = new ProcessStartInfo(Exe,"listen --address "+server.Address) {
             WorkingDirectory=Home, UseShellExecute=false, CreateNoWindow=true,
@@ -127,18 +213,22 @@ sealed class NogonTray : ApplicationContext {
         child.ErrorDataReceived+=output;
         child.Start();
         owned=child;
+        stopMarker=new EventWaitHandle(false,EventResetMode.ManualReset,StopName(child.Id));
         owned.BeginOutputReadLine();
         owned.BeginErrorReadLine();
         Log("Started server PID "+owned.Id);
     }
-    static bool RequestStop(Process p) {
+    static bool RequestStop(Process p,int wait=10000) {
+        lock(ConsoleGate) return SignalStop(p,wait);
+    }
+    static bool SignalStop(Process p,int wait) {
         if(!AttachConsole((uint)p.Id)) return false;
         try {
             // Ctrl+C broadcasts to the entire console. Never signal a shared terminal.
             uint[] ids = new uint[2];
             if(GetConsoleProcessList(ids,2)!=2 || Array.IndexOf(ids,(uint)p.Id)<0 ||
                !SetConsoleCtrlHandler(IntPtr.Zero,true) || !GenerateConsoleCtrlEvent(0,0)) return false;
-            return p.WaitForExit(10000);
+            return p.WaitForExit(wait);
         } finally { FreeConsole(); }
     }
     bool Shutdown(Process p) {
@@ -146,12 +236,15 @@ sealed class NogonTray : ApplicationContext {
         if(p!=owned && !Listener.Owns(server.Endpoint,p.Id)) return false;
         if(RequestStop(p)) return true;
         if(p.HasExited) return true;
+        if(ending || closing) return false;
         if(MessageBox.Show("Could not stop Nogon gracefully. Force stop it? Active writes may be interrupted.",
             "Nogon Tray",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return false;
+        if(ending || closing) return false;
         p.Kill();
         return p.WaitForExit(5000);
     }
     async Task StartChecked(ServerSettings target) {
+        if(ending || closing) return;
         server=target;
         Launch();
         for(int i=0;i<50;i++) {
@@ -163,22 +256,24 @@ sealed class NogonTray : ApplicationContext {
             return; // Slow index startup stays orange until the listener is ready.
         throw new TimeoutException("Nogon did not listen on "+target.Address);
     }
-    async void Change(bool halt,bool run,bool exit=false) {
-        if(busy) return;
+    async void Change(bool halt,bool run,bool exit=false,bool automatic=false) {
+        if(busy || ending || closing) return;
+        if(!automatic) recovery.Cancel();
         busy=true;
         generation++;
         menu.Enabled=false;
         ShowState(halt ? "Nogon - Stopping" : "Nogon - Starting",orange);
         try {
             var previous=server;
-            var next=run ? ServerSettings.Read(Logger.Settings) : previous;
+            var next=run && !automatic ? ServerSettings.Read(Logger.Settings) : previous;
             bool changing=next.Address!=previous.Address;
             using(var external=Find(halt ? previous : next)) {
                 var p=owned!=null && !owned.HasExited ? owned : external;
                 if(run && p!=null && !halt) { server=next; return; }
                 if(run && (p==null || changing)) Listener.CheckAvailable(next.Endpoint);
                 if(halt && p!=null && !await Task.Run(()=>Shutdown(p))) return;
-                if(run) {
+                if(halt) CollectExit(true);
+                if(run && !ending && !closing) {
                     Exception startError=null;
                     try { await StartChecked(next); }
                     catch(Exception failure) {
@@ -192,10 +287,17 @@ sealed class NogonTray : ApplicationContext {
                 }
             }
             if(exit) { closing=true; ExitThread(); }
-        } catch(Exception e) { Error(e); }
+        } catch(Exception e) {
+            if(ending || closing) return;
+            if(automatic || (owned!=null && owned.HasExited)) {
+                Log("Server startup failed: "+e.Message);
+                if(owned==null) ScheduleRecovery();
+            } else Error(e);
+        }
         finally { busy=false; if(!closing) { menu.Enabled=true; Check(); } }
     }
     public NogonTray() {
+        session=new SessionWindow(this);
         status=Item("Nogon",()=>{});
         status.Enabled=false;
         menu.Items.Add(new ToolStripSeparator());
@@ -227,6 +329,7 @@ sealed class NogonTray : ApplicationContext {
         }
     }
     protected override void ExitThreadCore() {
+        session.DestroyHandle();
         timer.Dispose();
         icon.Visible=false;
         icon.Dispose();
@@ -238,7 +341,17 @@ sealed class NogonTray : ApplicationContext {
         if(args.Length==1 && args[0]=="--stop-server") {
             try {
                 using(var p=Find(ServerSettings.Read(Logger.Settings)))
-                    Environment.ExitCode = p!=null && RequestStop(p) ? 0 : 1;
+                {
+                    if(p==null) { Environment.ExitCode=1; return; }
+                    EventWaitHandle marker;
+                    EventWaitHandle.TryOpenExisting(StopName(p.Id),out marker);
+                    using(marker) {
+                        if(marker!=null) marker.Set();
+                        bool stopped=RequestStop(p);
+                        if(!stopped && marker!=null) marker.Reset();
+                        Environment.ExitCode=stopped ? 0 : 1;
+                    }
+                }
             } catch(Exception e) { Log(e.Message); Environment.ExitCode=1; }
             return;
         }

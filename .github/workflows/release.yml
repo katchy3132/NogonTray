@@ -22,7 +22,7 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           if ($env:VERSION -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Use v1.2.3 format' }
-          foreach ($test in 'check-server.ps1','check-logging.ps1','check-listener.ps1') {
+          foreach ($test in 'check-server.ps1','check-logging.ps1','check-listener.ps1','check-recovery.ps1') {
             pwsh -NoProfile -File "./$test"
             if ($LASTEXITCODE -ne 0) { throw "$test failed" }
           }
