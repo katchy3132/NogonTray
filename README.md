@@ -3,13 +3,13 @@
 </p>
 <h1 align="center">NogonTray</h1>
 <p align="center">Run Nogon in the Windows notification area without keeping a terminal open.</p>
-<p align="center"><a href="#installation">Installation</a> · <a href="#settings">Settings</a> · <a href="#build-and-test">Build and test</a> · <a href="https://nogon.eu/docs">Nogon docs</a></p>
+<p align="center"><a href="https://github.com/katchy3132/NogonTray/releases/latest/download/NogonTray.exe">Download for Windows</a> · <a href="#installation">Installation</a> · <a href="#settings">Settings</a> · <a href="#build-and-test">Build and test</a> · <a href="https://nogon.eu/docs">Nogon docs</a></p>
 
 <img align="right" src="docs/tray.png" width="208" alt="NogonTray menu with server controls, separate configuration files and Start with Windows enabled">
 
 NogonTray is an independent Windows companion for [Nogon](https://github.com/asciimoo/nogon), a personal search engine for your web history and files.
 
-**Double-click the Nogon logo** to open search in your browser. Right-click to start, stop or restart the server, view logs, edit settings or start Nogon when you sign in.
+<img src="docs/tray-icon.png" alt="NogonTray running with a green badge" align="middle"> **Double-click the tray icon** to open search in your browser. Right-click to start, stop or restart the server, view logs, edit settings or start Nogon when you sign in.
 
 | Status badge | Meaning |
 | --- | --- |
@@ -26,7 +26,7 @@ NogonTray is an independent Windows companion for [Nogon](https://github.com/asc
 **Install NogonTray in the same folder as `nogon.exe`.** You only need to add `NogonTray.exe`. On first launch it creates `NogonTray.ini` beside `tray.log` in `%LOCALAPPDATA%\NogonTray`.
 
 1. Find the folder containing `nogon.exe`. If Nogon is already running, stop it before switching to the tray. For a new installation, download [Nogon for Windows](https://github.com/asciimoo/nogon/releases), name the executable `nogon.exe`, and put it in `%LOCALAPPDATA%\Programs\Nogon`. Choose a folder other standard users cannot modify.
-2. Download **NogonTray.exe** from the **Assets** section of [NogonTray releases](https://github.com/katchy3132/NogonTray/releases) and place it alongside `nogon.exe`. The source archives are for [building from source](#build-and-test).
+2. Download **NogonTray.exe** from the **Assets** section of the [latest release](https://github.com/katchy3132/NogonTray/releases/latest) and place it alongside `nogon.exe`. The source archives are for [building from source](#build-and-test).
 3. Run **NogonTray.exe** as your regular Windows user. Double-click the Nogon logo in the notification area to open [local search](http://127.0.0.1:4433/).
 4. To start automatically at sign-in, right-click the logo and select **Start with Windows**.
 
