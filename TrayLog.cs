@@ -11,10 +11,11 @@ public sealed class TrayLog {
     long maxBytes = 2000000;
     long maxMinutes;
 
-    public TrayLog(string directory) {
+    public TrayLog(string directory) : this(directory,directory) {}
+    public TrayLog(string directory,string configDirectory) {
         folder = directory;
         path = Path.Combine(folder,"tray.log");
-        Settings = Path.Combine(folder,"NogonTray.ini");
+        Settings = Path.Combine(configDirectory,"NogonTray.ini");
     }
     bool Reload() {
         if(!File.Exists(Settings)) File.WriteAllText(Settings,ServerSettings.Defaults);

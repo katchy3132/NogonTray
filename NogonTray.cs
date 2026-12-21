@@ -18,7 +18,7 @@ sealed class NogonTray : ApplicationContext {
     static readonly string Config = Path.Combine(Local,@"nogon\config.yml");
     static readonly string Logs = Path.Combine(Local,"NogonTray");
     static readonly string LogFile = Path.Combine(Logs,"tray.log");
-    static readonly TrayLog Logger = new TrayLog(Logs);
+    static readonly TrayLog Logger = new TrayLog(Logs,Home);
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 3000 };

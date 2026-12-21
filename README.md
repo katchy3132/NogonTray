@@ -23,17 +23,27 @@ NogonTray is an independent Windows companion for [Nogon](https://github.com/asc
 
 **Windows · .NET Framework 4.8 · No compiler required for release builds**
 
-1. Download **NogonTray.exe** from the **Assets** section of [NogonTray releases](https://github.com/katchy3132/NogonTray/releases). GitHub's source archives contain code only. If no build is published yet, use the [build instructions](#build-and-test).
-2. Download the Windows executable from [Nogon releases](https://github.com/asciimoo/nogon/releases) and name it `nogon.exe`. If you already run Nogon, stop it before switching to the tray.
-3. Press **Win + R**, enter `%LOCALAPPDATA%\Programs`, and create a folder named `NogonTray`. Put both files there. Use a folder other standard users cannot modify.
-4. Run **NogonTray.exe** as your regular Windows user. Look for the Nogon logo in the notification area or the hidden icons menu. Double-click it to open [local search](http://127.0.0.1:4433/).
-5. To launch automatically at sign-in, right-click the logo and select **Start with Windows**.
+**Install NogonTray in the same folder as `nogon.exe`.** You only need to add `NogonTray.exe`. On first launch it creates `NogonTray.ini` beside it.
+
+1. Find the folder containing `nogon.exe`. If Nogon is already running, stop it before switching to the tray. For a new installation, download [Nogon for Windows](https://github.com/asciimoo/nogon/releases), name the executable `nogon.exe`, and put it in `%LOCALAPPDATA%\Programs\Nogon`. Choose a folder you can write to and other standard users cannot modify.
+2. Download **NogonTray.exe** from the **Assets** section of [NogonTray releases](https://github.com/katchy3132/NogonTray/releases) and place it alongside `nogon.exe`. The source archives are for [building from source](#build-and-test).
+3. Run **NogonTray.exe** as your regular Windows user. Double-click the Nogon logo in the notification area to open [local search](http://127.0.0.1:4433/).
+4. To start automatically at sign-in, right-click the logo and select **Start with Windows**.
+
+After first launch, a typical installation looks like this.
+
+```text
+Nogon/
+    nogon.exe
+    NogonTray.exe
+    NogonTray.ini
+```
 
 To verify a release, compare the result of `Get-FileHash .\NogonTray.exe` in PowerShell with the published `SHA256SUMS.txt`.
 
 ### Updating
 
-Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new release and launch it again. Your settings and search data stay in place. If moving folders, turn **Start with Windows** off before the move and back on afterward.
+Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new release and launch it again. Keep your existing `NogonTray.ini`. If upgrading from a version that stored it in `%LOCALAPPDATA%\NogonTray`, copy that file beside `NogonTray.exe` before launching the update. If moving folders, turn **Start with Windows** off before the move and back on afterward.
 
 **Stop** leaves the tray open. **Exit and stop Nogon** closes both and keeps your sign-in preference. If you launched Nogon separately, stop it in its original terminal. Decline any force-stop prompt while indexing or writing data.
 
@@ -42,7 +52,7 @@ Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new releas
 | Tray command | File | Purpose |
 | --- | --- | --- |
 | Nogon configuration | `%LOCALAPPDATA%\nogon\config.yml` | Nogon's own settings |
-| NogonTray configuration | `%LOCALAPPDATA%\NogonTray\NogonTray.ini` | Server address and log rotation |
+| NogonTray configuration | `NogonTray.ini` next to `NogonTray.exe` | Server address and log rotation |
 | View logs | `%LOCALAPPDATA%\NogonTray\tray.log` | Tray events and output from servers the tray launches |
 
 ### NogonTray.ini defaults
