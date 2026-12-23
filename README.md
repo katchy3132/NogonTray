@@ -46,6 +46,18 @@ Choose **Exit and stop Nogon**, replace only `NogonTray.exe` with the new releas
 
 **Stop** leaves the tray open. **Exit and stop Nogon** closes both and keeps your sign-in preference. If you launched Nogon separately, stop it in its original terminal. Decline any force-stop prompt while indexing or writing data.
 
+## Windows service (Nogon 0.23+)
+
+Use this option to run Nogon at boot, even before anyone signs in. For the [Windows service](https://github.com/asciimoo/nogon/releases/tag/v0.23.0), choose a permanent, administrator-controlled installation folder such as `Program Files\Nogon`. The account `NT SERVICE\Nogon` needs read access to the program and configuration, and Modify access to the data directory. Check these permissions if you already have data or installed under your user profile. The tray leaves permissions unchanged.
+
+1. Set the listening address in Nogon's configuration. Match the IP and port in NogonTray.ini so the tray can check the service and open search.
+2. Select **Stop**, then **Install as Windows service**. Approve the administrator prompt with your own account. Nogon installs and starts the service.
+3. Use **Start**, **Stop** and **Restart** to control the service. **Exit NogonTray** leaves it running. **Start with Windows** launches the tray at sign-in.
+
+Windows manages the service lifecycle. Tray recovery and the command-line address override apply only to desktop servers. If the badge stays orange, check `nogon service status`, the address and account permissions. The tray controls only services registered by Nogon using the adjacent executable.
+
+**Uninstall Windows service** stops the service and keeps your configuration and index. Select **Start** to resume desktop mode.
+
 ## Server recovery
 
 If a server launched by NogonTray exits unexpectedly, the tray logs the PID, exit code and uptime. It schedules up to three retries after 5, 15 and 60 seconds. The health check runs every three seconds, so a retry may start slightly later. Five healthy minutes reset the retry count.
@@ -83,15 +95,16 @@ pwsh -NoProfile -File .\check-server.ps1
 pwsh -NoProfile -File .\check-logging.ps1
 pwsh -NoProfile -File .\check-listener.ps1
 pwsh -NoProfile -File .\check-recovery.ps1
+pwsh -NoProfile -File .\check-service.ps1
 ```
 
-The output is `NogonTray.exe`. The checks cover address parsing, log rotation and listener ownership. For a manual check, start the tray twice, confirm only one server is running, then verify that **Stop** closes the listener. Choose **Start**, then **Restart**, and verify that search responds under a new server process.
+The output is `NogonTray.exe`. The checks cover address parsing, log rotation, listener ownership, recovery and service detection. For a manual check, start the tray twice, confirm only one server is running, then verify that **Stop** closes the listener. Choose **Start**, then **Restart**, and verify that search responds under a new server process.
 
 ## Maintenance
 
-- **Stop from the command line** with `.\NogonTray.exe --stop-server`. This requests Ctrl+C on a private console and leaves the tray open. Exit code 1 means a graceful stop could not be confirmed.
-- **Uninstall** by clearing **Start with Windows**, choosing **Exit and stop Nogon**, and removing `NogonTray.exe`. Your Nogon data stays in place.
-- **Prepare a release** from **Actions → Draft release** on `main`. Enter a new tag such as `v0.1.0`. The workflow runs the four automated checks and builds an unsigned executable and SHA-256 checksum. Complete the manual checks before publishing the draft.
+- **Stop a desktop server from the command line** with `.\NogonTray.exe --stop-server`. This requests Ctrl+C on a private console and leaves the tray open. Exit code 1 means a graceful stop could not be confirmed.
+- **Uninstall** by clearing **Start with Windows**, choosing **Exit and stop Nogon** (or **Exit NogonTray** in service mode), and removing `NogonTray.exe`. Your Nogon data stays in place.
+- **Prepare a release** from **Actions → Draft release** on `main`. Enter a new tag such as `v0.1.0`. The workflow runs the five automated checks and builds an unsigned executable and SHA-256 checksum. Complete the manual checks before publishing the draft.
 
 ## Security
 

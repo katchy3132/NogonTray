@@ -22,7 +22,7 @@ sealed class NogonTray : ApplicationContext {
     readonly NotifyIcon icon = new NotifyIcon();
     readonly ContextMenuStrip menu = new ContextMenuStrip();
     readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 3000 };
-    readonly ToolStripMenuItem status, start, stop, restart, login;
+    readonly ToolStripMenuItem status, start, stop, restart, login, install, uninstall, quit;
     readonly Icon green = Dot(Color.LimeGreen), red = Dot(Color.Red), orange = Dot(Color.DarkOrange);
     readonly Recovery recovery = new Recovery();
     readonly SessionWindow session;
@@ -168,6 +168,37 @@ sealed class NogonTray : ApplicationContext {
     }
     async void Check() {
         if(busy || checking || closing || ending) return;
+        NogonService service;
+        try { service=NogonService.Read(Exe); }
+        catch(Exception e) {
+            if(status.Text!="Nogon - Service unavailable") Log(e.Message);
+            quit.Text="Exit NogonTray";
+            ShowState("Nogon - Service unavailable",orange);
+            start.Enabled=stop.Enabled=restart.Enabled=install.Enabled=uninstall.Enabled=false;
+            return;
+        }
+        quit.Text=service==null ? "Exit and stop Nogon" : "Exit NogonTray";
+        install.Visible=service==null;
+        uninstall.Visible=service!=null;
+        install.Enabled=false;
+        if(service!=null) {
+            recovery.Cancel();
+            CollectExit(true);
+            start.Enabled=service.Managed && service.Stopped;
+            stop.Enabled=restart.Enabled=service.Managed && service.Running;
+            uninstall.Enabled=service.Managed && (service.Stopped || service.Running);
+            if(!service.Managed) { ShowState("Nogon - Other service installation",orange); return; }
+            checking=true;
+            int snapshot=generation;
+            try {
+                bool healthy=service.Running && service.Pid>0 && Listener.Owns(server.Endpoint,service.Pid)
+                    && await Task.Run((Func<bool>)Ready);
+                if(closing || ending || snapshot!=generation) return;
+                ShowState(service.Stopped ? "Nogon - Service stopped" : healthy ?
+                    "Nogon - Service running" : "Nogon - Waiting for service",service.Stopped ? red : healthy ? green : orange);
+            } finally { checking=false; }
+            return;
+        }
         CollectExit(false);
         if(recovery.TakeDue(DateTime.UtcNow)) {
             Change(false,true,false,true);
@@ -193,7 +224,7 @@ sealed class NogonTray : ApplicationContext {
                 recovery.ObserveHealth(ready,DateTime.UtcNow);
                 ShowState(!running ? "Nogon - Stopped" : ready ? "Nogon - Running" : "Nogon - Waiting for server",
                     !running ? red : ready ? green : orange);
-                start.Enabled = !running;
+                install.Enabled = start.Enabled = !running;
                 stop.Enabled = restart.Enabled = running;
             }
         } finally { checking=false; }
@@ -256,8 +287,47 @@ sealed class NogonTray : ApplicationContext {
             return; // Slow index startup stays orange until the listener is ready.
         throw new TimeoutException("Nogon did not listen on "+target.Address);
     }
+    async void ManageService(string action) {
+        if(busy || closing || ending) return;
+        busy=true;
+        generation++;
+        menu.Enabled=false;
+        try {
+            var current=NogonService.Read(Exe);
+            if(action=="install") {
+                if(current!=null || owned!=null || recovery.Pending) return;
+                using(var existing=Find(server)) {
+                    if(existing!=null) throw new InvalidOperationException("Stop Nogon before installing the service.");
+                }
+                Listener.CheckAvailable(server.Endpoint);
+                if(!await Task.Run(()=>NogonService.CanInstall(Exe)))
+                    throw new InvalidOperationException("Installation requires Nogon 0.23 or later and no existing service. Check nogon service status.");
+                if(closing || ending) return;
+                if(MessageBox.Show("Install Nogon 0.23+ as a Windows service and start it at boot? "+
+                    @"NT SERVICE\Nogon needs access to the executable, configuration and data. "+
+                    "Approve elevation with your own account.","Install Nogon service",
+                    MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            } else {
+                if(current==null || !current.Managed) return;
+                if(action=="uninstall" && MessageBox.Show("Stop and remove the service? Nogon keeps its data and configuration.",
+                    "Uninstall Nogon service",MessageBoxButtons.YesNo,MessageBoxIcon.Question,
+                    MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            }
+            if(action=="restart" || action=="start") server=ServerSettings.Read(Logger.Settings);
+            await Task.Run(()=>NogonService.Run(Exe,action));
+            Log("Service command completed: "+action);
+        } catch(Exception e) { if(!closing && !ending) Error(e); }
+        finally { busy=false; if(!closing && !ending) { menu.Enabled=true; Check(); } }
+    }
     async void Change(bool halt,bool run,bool exit=false,bool automatic=false) {
         if(busy || ending || closing) return;
+        try {
+            if(NogonService.Read(Exe)!=null) {
+                if(exit) { closing=true; ExitThread(); }
+                else if(!automatic) ManageService(halt ? (run ? "restart" : "stop") : "start");
+                return;
+            }
+        } catch(Exception e) { Error(e); return; }
         if(!automatic) recovery.Cancel();
         busy=true;
         generation++;
@@ -306,20 +376,27 @@ sealed class NogonTray : ApplicationContext {
         stop=Item("Stop",()=>Change(true,false));
         restart=Item("Restart",()=>Change(true,true));
         menu.Items.Add(new ToolStripSeparator());
+        install=Item("Install as Windows service...",()=>ManageService("install"));
+        uninstall=Item("Uninstall Windows service...",()=>ManageService("uninstall"));
+        menu.Items.Add(new ToolStripSeparator());
         Item("View logs",()=>Open(LogFile));
         Item("Nogon configuration",()=>Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+Config+"\""));
         Item("NogonTray configuration",()=>Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+Logger.Settings+"\""));
         login=Item("Start with Windows",ToggleLogin);
         login.Checked=Registry.GetValue(@"HKEY_CURRENT_USER\"+RunKey,"NogonTray",null)!=null;
         menu.Items.Add(new ToolStripSeparator());
-        Item("Exit and stop Nogon",()=>Change(true,false,true));
+        quit=Item("Exit and stop Nogon",()=>Change(true,false,true));
         icon.ContextMenuStrip=menu;
         icon.DoubleClick+=delegate { try { Open(server.Url); } catch(Exception e) { Error(e); } };
         icon.Icon=orange;
         icon.Visible=true;
         timer.Tick+=delegate { Check(); };
         timer.Start();
-        Change(false,true);
+        try {
+            server=ServerSettings.Read(Logger.Settings);
+            if(NogonService.Read(Exe)==null) Change(false,true);
+            else Check();
+        } catch(Exception e) { Error(e); Check(); }
     }
     void ToggleLogin() {
         using(var key=Registry.CurrentUser.CreateSubKey(RunKey)) {
